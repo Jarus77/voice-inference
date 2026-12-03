@@ -1,0 +1,17 @@
+**Run a smaller E4. We know speculative decoding can raise tokens/s. Whether it buys another connected call at p95 TTFT ≤150 ms is open.** Daily reports roughly **2× maximum agent concurrency** after tuning PhoneLLM for a sub-600 ms p95 first-answer-token target. That establishes the value of tuning the whole configuration. It leaves the contribution of each setting unresolved. [Daily/Modal benchmark](https://www.daily.co/blog/announcing-pipecat-phonellm-alpha-1/)
+
+| E4 trick | Evidence for call capacity under a TTFT deadline |
+|---|---|
+| Prefix caching | **DIRECTION ONLY.** Reusing conversation history saves prefill. Multi-turn studies quantify latency and throughput gains under their workloads. [CachedAttention](https://www.usenix.org/conference/atc24/presentation/gao-bin-cost) |
+| Prompt layout | **DIRECTION ONLY.** Static text first preserves cross-call prefix reuse. A personalized header can still cache well within one call. [vLLM prefix matching](https://docs.vllm.ai/en/latest/features/automatic_prefix_caching/) |
+| Batch token budget | **DIRECTION ONLY.** Larger chunks can improve TTFT while delaying decode. The best budget depends on the traffic mix. [vLLM tuning guidance](https://docs.vllm.ai/en/v0.22.1/configuration/optimization/) |
+| FP8 weights | **DIRECTION ONLY.** Smaller weights and supported FP8 kernels can increase throughput. The L40S voice-capacity gain is unmeasured. [vLLM FP8](https://docs.vllm.ai/en/latest/features/quantization/fp8/) |
+| FP8 KV | **OPEN.** vLLM measured **14.9% higher output throughput** on Llama‑3.1‑8B under long-context load. Short, cached voice turns may see little benefit. [vLLM measurements](https://vllm.ai/blog/2026-04-22-fp8-kvcache) |
+| N-gram / EAGLE | **OPEN.** Acceptance and verification cost determine whether speculation frees GPU time for arriving turns. [SpecDecode-Bench](https://specdecode-bench.github.io/) |
+| Partial-transcript prefill | **OPEN.** Prefilling during speech can shorten the final wait. Transcript revisions and competing turns determine the capacity effect. [NVIDIA Dynamo](https://docs.nvidia.com/dynamo/dev/speech/voice-pipelines) |
+| API-server count | **OPEN.** Extra frontend processes address CPU contention. I found no isolated voice-goodput result. [vLLM 0.34 CLI](https://docs.vllm.ai/en/v0.34.0/cli/serve/) |
+| Session affinity | **KNOWN on one GPU:** routing adds zero. Across replicas, **DIRECTION ONLY** because cache reuse competes with load imbalance. [Multi-turn routing study](https://kyleshu.github.io/assets/pdf/atc26_CacheSched_paper.pdf) |
+
+**High concurrency cuts both ways.** EAGLE‑3 achieved **1.38× throughput at batch 64** in SGLang. A separate vLLM study found a wide speculation tree fell below baseline at batch 64 across its tested workloads. Both measured generated tokens/s. Connected callers alternate between speaking, listening, and requesting inference, so log actual decode batch sizes. [EAGLE‑3](https://arxiv.org/abs/2503.01840) · [vLLM study](https://specdecode-bench.github.io/)
+
+**Trim E4 to prompt layout, FP8 weights, and one speculation test.** Reuse E3’s caching control. Test a compatible EAGLE‑3 draft at the stock knee and next higher load. Run partial prefill only with timestamped ASR revisions. Reserve batch-budget, FP8-KV, and frontend tests for observed queueing, eviction, and CPU saturation respectively. Drop affinity from the single-GPU study.
