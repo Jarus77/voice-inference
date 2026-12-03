@@ -1,0 +1,14 @@
+### Decisions on 1–4
+
+1. **Region.** Run the sweeps in the US. Calls/GPU depends on region under a **client-measured** 150 ms deadline because routing consumes part of that budget. Modal charges 1.15× for broad `us` placement and 1.75× for a narrow region. Log actual client, server, and routing locations. In Mumbai, test the same 8B configuration at the US knee on each available GPU type. A pass establishes that Mumbai sustained that load. A failure warrants one lower-load run to bracket the difference. Mumbai routing is documented, but H100 and L40S availability there remains unverified. [Modal region selection](https://modal.com/docs/guide/region-selection)
+2. **Prompt layout.** Add this as the first E4 experiment after enabling caching. Keep the static-first layout as the default. Move the identical customer fields between header and tail, inspect the **rendered token IDs** because the template controls tool placement, and record the first differing token. Report first-turn and later-turn results separately. A unique header can destroy cross-call reuse while preserving same-call reuse.
+3. **E4 hardware.** Use Llama-3.1-8B on L40S if the warm baseline passes at N=1 and has a measurable knee. Otherwise move primary E4 to H100 and retain the L40S result. Preselect prompt layout and the scheduler token budget for H100 confirmation. One matched replay per condition checks whether the effect has the same direction. A new capacity claim needs the full knee confirmation.
+4. **Load generator.** Use a separate CPU container with persistent connections. Compare client TTFT with vLLM’s TTFT histogram at N=1 **and at the knee**. Record dispatch lateness and connection-pool wait. Double client capacity at the knee and verify that the miss rate stays within run-to-run uncertainty. Subtracting aggregate p95s cannot isolate network latency. [vLLM 0.34.0 metrics](https://docs.vllm.ai/en/v0.34.0/usage/metrics/)
+
+### Build order and exit tests
+
+1. **Code the one-turn streaming timer first.** Use a scripted local stream with a role-only event, delayed Hindi text, a phone number, `।`, and a timeout. Exit when TTFT, first speakable text, and miss accounting match the fixture.
+2. **Build seeded call replay.** Exit when a fixed seed reproduces caller events, playback overlaps generation, and fixed-clock replay preserves scheduled arrivals under delay.
+3. **Pilot deployment and model selection.** Exit with verified placement, cold/warm N=1 timings, observed cache hits, and a MoE selected by the blind quality test that fits the target configuration.
+4. **Run E3.** Exit with a confirmed passing load and an adjacent failing or statistically unresolved load for each feasible configuration. Publish raw turns and uncertainty.
+5. **Run paired E4 experiments, then Mumbai checks.** Exit when each claimed improvement has a matched control and the ₹/minute table reconciles billed spend with measured connected minutes.

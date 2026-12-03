@@ -1,0 +1,17 @@
+# secrets
+.env
+.env.*
+*token*
+!**/tokenizer*
+
+# agent run logs
+collab/.astra-run*.log
+
+# python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+
+# os
+.DS_Store
